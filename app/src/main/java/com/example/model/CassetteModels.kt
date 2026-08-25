@@ -76,6 +76,7 @@ data class SongMetadata(
 
 data class BackgroundConfig(
     val customImageUri: Uri? = null,
+    val opacity: Float = 0.70f, // Visibility / Opacity percentage (0.0 to 1.0)
     val blurRadius: Float = 16f,
     val darknessDim: Float = 0.55f,
     val ambientGlowIntensity: Float = 0.85f,

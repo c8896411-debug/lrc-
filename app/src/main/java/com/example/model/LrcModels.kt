@@ -44,12 +44,19 @@ enum class BuiltInFont(val label: String, val fontFamily: FontFamily, val fontSt
     CUSTOM("Personnalisée", FontFamily.Default, FontStyle.Normal, FontWeight.Normal)
 }
 
+data class CustomFontItem(
+    val id: String,
+    val name: String,
+    val filePath: String
+)
+
 data class LyricStyle(
     val fontChoice: BuiltInFont = BuiltInFont.SCRIPT_CURSIVE,
     val customFontName: String? = null,
+    val customFontPath: String? = null,
     val fontSizeSp: Float = 24f,
     val primaryTextColor: Color = Color.White,
-    val highlightColor: Color = Color(0xFFFF7A59), // Warm coral/amber from reference
+    val highlightColor: Color = Color(0xFFFF7A59), // Warm coral/amber
     val secondaryTextColor: Color = Color(0x99FFFFFF),
     val glowColor: Color = Color(0xFFFF5722),
     val animationType: LyricAnimationType = LyricAnimationType.KARAOKE_FILL,

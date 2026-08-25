@@ -71,9 +71,77 @@ class LyricVideoViewModel(application: Application) : AndroidViewModel(applicati
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    private val _customFonts = MutableStateFlow<List<CustomFontItem>>(emptyList())
+    val customFonts = _customFonts.asStateFlow()
+
     init {
         // Parse initial lyrics
         _lyricLines.value = LrcParser.parse(_currentLrcRaw.value)
+        loadSavedFonts()
+    }
+
+    private fun getPrefs() = getApplication<Application>().getSharedPreferences("cassette_lyrics_prefs", Context.MODE_PRIVATE)
+
+    private fun loadSavedFonts() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val prefs = getPrefs()
+                val rawList = prefs.getStringSet("saved_custom_fonts_set", emptySet()) ?: emptySet()
+                val items = mutableListOf<CustomFontItem>()
+                for (entry in rawList) {
+                    val parts = entry.split("|")
+                    if (parts.size >= 3) {
+                        val file = File(parts[2])
+                        if (file.exists()) {
+                            items.add(CustomFontItem(id = parts[0], name = parts[1], filePath = parts[2]))
+                        }
+                    }
+                }
+                _customFonts.value = items
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    private fun saveFontsToPrefs(fonts: List<CustomFontItem>) {
+        val stringSet = fonts.map { "${it.id}|${it.name}|${it.filePath}" }.toSet()
+        getPrefs().edit().putStringSet("saved_custom_fonts_set", stringSet).apply()
+    }
+
+    fun selectCustomFont(item: CustomFontItem) {
+        _lyricStyle.value = _lyricStyle.value.copy(
+            fontChoice = BuiltInFont.CUSTOM,
+            customFontName = item.name,
+            customFontPath = item.filePath
+        )
+    }
+
+    fun deleteCustomFont(fontId: String) {
+        val currentList = _customFonts.value.toMutableList()
+        val item = currentList.find { it.id == fontId }
+        if (item != null) {
+            currentList.remove(item)
+            try {
+                File(item.filePath).delete()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+            _customFonts.value = currentList
+            saveFontsToPrefs(currentList)
+
+            if (_lyricStyle.value.customFontPath == item.filePath) {
+                if (currentList.isNotEmpty()) {
+                    selectCustomFont(currentList.first())
+                } else {
+                    _lyricStyle.value = _lyricStyle.value.copy(
+                        fontChoice = BuiltInFont.SCRIPT_CURSIVE,
+                        customFontName = null,
+                        customFontPath = null
+                    )
+                }
+            }
+        }
     }
 
     fun togglePlayPause() {
@@ -167,7 +235,32 @@ class LyricVideoViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val context = getApplication<Application>()
-                val fontFile = File(context.cacheDir, "custom_font_${System.currentTimeMillis()}.ttf")
+                var fontName = "Police perso"
+                
+                // Query display name
+                try {
+                    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                            if (nameIndex != -1) {
+                                val fullName = cursor.getString(nameIndex)
+                                if (!fullName.isNullOrBlank()) {
+                                    fontName = fullName.substringBeforeLast(".")
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                val fontsDir = File(context.filesDir, "fonts")
+                if (!fontsDir.exists()) {
+                    fontsDir.mkdirs()
+                }
+
+                val fontId = java.util.UUID.randomUUID().toString()
+                val fontFile = File(fontsDir, "font_${System.currentTimeMillis()}.ttf")
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(fontFile).use { output ->
                         input.copyTo(output)
@@ -176,12 +269,19 @@ class LyricVideoViewModel(application: Application) : AndroidViewModel(applicati
 
                 val typeface = Typeface.createFromFile(fontFile)
                 if (typeface != null) {
-                    val customFamily = FontFamily(typeface)
+                    val fontItem = CustomFontItem(
+                        id = fontId,
+                        name = fontName,
+                        filePath = fontFile.absolutePath
+                    )
+                    val updatedList = _customFonts.value.toMutableList().apply {
+                        add(fontItem)
+                    }
+                    saveFontsToPrefs(updatedList)
+
                     launch(Dispatchers.Main) {
-                        _lyricStyle.value = _lyricStyle.value.copy(
-                            fontChoice = BuiltInFont.CUSTOM,
-                            customFontName = "Police perso"
-                        )
+                        _customFonts.value = updatedList
+                        selectCustomFont(fontItem)
                     }
                 }
             } catch (e: Exception) {

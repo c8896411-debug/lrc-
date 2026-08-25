@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -57,6 +58,7 @@ fun LyricVideoScreen(
     val lyricLines by viewModel.lyricLines.collectAsStateWithLifecycle()
     val currentLrcRaw by viewModel.currentLrcRaw.collectAsStateWithLifecycle()
     val lyricStyle by viewModel.lyricStyle.collectAsStateWithLifecycle()
+    val customFonts by viewModel.customFonts.collectAsStateWithLifecycle()
     val cassetteTheme by viewModel.cassetteTheme.collectAsStateWithLifecycle()
     val backgroundConfig by viewModel.backgroundConfig.collectAsStateWithLifecycle()
     val isFullscreenPreview by viewModel.isFullscreenPreview.collectAsStateWithLifecycle()
@@ -118,6 +120,7 @@ fun LyricVideoScreen(
             lyricLines = lyricLines,
             lyricStyle = lyricStyle,
             cassetteTheme = cassetteTheme,
+            backgroundConfig = backgroundConfig,
             onDismiss = { showExportDialog = false }
         )
     }
@@ -140,6 +143,7 @@ fun LyricVideoScreen(
                 contentDescription = "Fond d'écran personnalisé",
                 modifier = Modifier
                     .fillMaxSize()
+                    .alpha(backgroundConfig.opacity)
                     .blur(backgroundConfig.blurRadius.dp),
                 contentScale = ContentScale.Crop
             )
@@ -152,16 +156,17 @@ fun LyricVideoScreen(
             )
         }
 
-        // Dark Artistic Vignette & Ambient Multi-Color Gradient Overlay
+        // Dark Artistic Vignette & Ambient Multi-Color Gradient Overlay (adjusted opacity for custom background)
+        val overlayAlpha = if (backgroundConfig.customImageUri != null) (1f - backgroundConfig.opacity).coerceIn(0.2f, 0.85f) else 0.75f
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xF00B0813),
-                            Color(0xBA160E24),
-                            Color(0xEE0F0A1C)
+                            Color(0x0B0813).copy(alpha = (0.94f * overlayAlpha).coerceIn(0.15f, 0.95f)),
+                            Color(0x160E24).copy(alpha = (0.72f * overlayAlpha).coerceIn(0.10f, 0.85f)),
+                            Color(0x0F0A1C).copy(alpha = (0.92f * overlayAlpha).coerceIn(0.15f, 0.95f))
                         )
                     )
                 )
@@ -275,6 +280,9 @@ fun LyricVideoScreen(
                     CustomizationPanel(
                         lyricStyle = lyricStyle,
                         onUpdateLyricStyle = { viewModel.updateLyricStyle(it) },
+                        customFonts = customFonts,
+                        onSelectCustomFont = { viewModel.selectCustomFont(it) },
+                        onDeleteCustomFont = { viewModel.deleteCustomFont(it) },
                         cassetteTheme = cassetteTheme,
                         onSelectCassetteTheme = { viewModel.updateCassetteTheme(it) },
                         backgroundConfig = backgroundConfig,

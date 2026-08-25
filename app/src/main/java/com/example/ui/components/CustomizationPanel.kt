@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.graphics.Typeface
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,12 +21,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.*
+import java.io.File
 
 enum class CustomizationTab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     POLICE("POLICE", Icons.Default.FontDownload),
@@ -38,6 +42,9 @@ enum class CustomizationTab(val label: String, val icon: androidx.compose.ui.gra
 fun CustomizationPanel(
     lyricStyle: LyricStyle,
     onUpdateLyricStyle: (LyricStyle) -> Unit,
+    customFonts: List<CustomFontItem> = emptyList(),
+    onSelectCustomFont: (CustomFontItem) -> Unit = {},
+    onDeleteCustomFont: (String) -> Unit = {},
     cassetteTheme: CassetteTheme,
     onSelectCassetteTheme: (CassetteTheme) -> Unit,
     backgroundConfig: BackgroundConfig,
@@ -114,10 +121,13 @@ fun CustomizationPanel(
             CustomizationTab.POLICE -> {
                 FontSelectorContent(
                     currentFont = lyricStyle.fontChoice,
-                    customFontName = lyricStyle.customFontName,
+                    currentCustomPath = lyricStyle.customFontPath,
+                    customFonts = customFonts,
                     onSelectFont = { chosen ->
-                        onUpdateLyricStyle(lyricStyle.copy(fontChoice = chosen))
+                        onUpdateLyricStyle(lyricStyle.copy(fontChoice = chosen, customFontPath = null, customFontName = null))
                     },
+                    onSelectCustomFont = onSelectCustomFont,
+                    onDeleteCustomFont = onDeleteCustomFont,
                     onPickCustomFont = onPickCustomFont
                 )
             }
@@ -153,8 +163,11 @@ fun CustomizationPanel(
 @Composable
 private fun FontSelectorContent(
     currentFont: BuiltInFont,
-    customFontName: String?,
+    currentCustomPath: String?,
+    customFonts: List<CustomFontItem>,
     onSelectFont: (BuiltInFont) -> Unit,
+    onSelectCustomFont: (CustomFontItem) -> Unit,
+    onDeleteCustomFont: (String) -> Unit,
     onPickCustomFont: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -167,13 +180,15 @@ private fun FontSelectorContent(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Built-in fonts
         BuiltInFont.values().forEach { font ->
             if (font == BuiltInFont.CUSTOM) return@forEach
 
-            val isSelected = (currentFont == font)
-            Box(
+            val isSelected = (currentFont == font && currentCustomPath == null)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .size(width = 54.dp, height = 48.dp)
+                    .width(58.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (isSelected) Color(0x33D946EF) else Color(0x15FFFFFF))
                     .border(
@@ -181,17 +196,93 @@ private fun FontSelectorContent(
                         color = if (isSelected) Color(0xFFD946EF) else Color(0x22FFFFFF),
                         shape = RoundedCornerShape(10.dp)
                     )
-                    .clickable { onSelectFont(font) },
-                contentAlignment = Alignment.Center
+                    .clickable { onSelectFont(font) }
+                    .padding(vertical = 6.dp)
             ) {
                 Text(
                     text = "Aa",
                     color = if (isSelected) Color(0xFFFF9E40) else Color.White,
-                    fontSize = 20.sp,
+                    fontSize = 18.sp,
                     fontFamily = font.fontFamily,
                     fontStyle = font.fontStyle,
                     fontWeight = font.fontWeight
                 )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = font.label,
+                    color = if (isSelected) Color.White else Color(0x88FFFFFF),
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Saved Custom Fonts
+        customFonts.forEach { item ->
+            val isSelected = (currentFont == BuiltInFont.CUSTOM && currentCustomPath == item.filePath)
+            val customFamily = remember(item.filePath) {
+                try {
+                    val file = File(item.filePath)
+                    if (file.exists()) {
+                        val tf = Typeface.createFromFile(file)
+                        if (tf != null) FontFamily(tf) else FontFamily.Default
+                    } else {
+                        FontFamily.Default
+                    }
+                } catch (e: Exception) {
+                    FontFamily.Default
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(76.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isSelected) Color(0x33D946EF) else Color(0x15FFFFFF))
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) Color(0xFFFF6B6B) else Color(0x33A855F7),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .clickable { onSelectCustomFont(item) }
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Aa",
+                        color = if (isSelected) Color(0xFFFF9E40) else Color.White,
+                        fontSize = 18.sp,
+                        fontFamily = customFamily,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = item.name,
+                        color = if (isSelected) Color.White else Color(0xAAFFFFFF),
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Small delete button for custom font
+                IconButton(
+                    onClick = { onDeleteCustomFont(item.id) },
+                    modifier = Modifier
+                        .size(16.dp)
+                        .align(Alignment.TopEnd)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Supprimer la police",
+                        tint = Color(0x88FFFFFF),
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
             }
         }
 
@@ -200,10 +291,10 @@ private fun FontSelectorContent(
             modifier = Modifier
                 .height(48.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (currentFont == BuiltInFont.CUSTOM) Color(0x33D946EF) else Color(0x15FFFFFF))
+                .background(Color(0x1AFFFFFF))
                 .border(
-                    width = if (currentFont == BuiltInFont.CUSTOM) 1.5.dp else 1.dp,
-                    color = if (currentFont == BuiltInFont.CUSTOM) Color(0xFFD946EF) else Color(0x33A855F7),
+                    width = 1.dp,
+                    color = Color(0x44A855F7),
                     shape = RoundedCornerShape(10.dp)
                 )
                 .clickable { onPickCustomFont() }
@@ -214,12 +305,12 @@ private fun FontSelectorContent(
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Importer Police",
-                    tint = Color.White,
+                    tint = Color(0xFFFF9E40),
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = customFontName ?: "+ Police .ttf",
+                    text = "+ Police .ttf",
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
@@ -348,33 +439,73 @@ private fun ColorSelectorContent(
             }
         }
 
-        // Custom Background Button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        // Custom Background Button & Opacity Controls
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0x14FFFFFF))
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Button(
-                onClick = onPickBackgroundImage,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0x22FFFFFF)),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(8.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.Image,
-                    contentDescription = "Image de fond",
-                    modifier = Modifier.size(14.dp),
-                    tint = Color.White
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Image de fond", fontSize = 11.sp, color = Color.White)
+                Button(
+                    onClick = onPickBackgroundImage,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0x33FFFFFF)),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Image,
+                        contentDescription = "Image de fond",
+                        modifier = Modifier.size(14.dp),
+                        tint = Color.White
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (backgroundConfig.customImageUri != null) "Changer l'image" else "+ Image de fond",
+                        fontSize = 11.sp,
+                        color = Color.White
+                    )
+                }
+
+                if (backgroundConfig.customImageUri != null) {
+                    TextButton(
+                        onClick = { onUpdateBackground(backgroundConfig.copy(customImageUri = null)) }
+                    ) {
+                        Text("Supprimer", fontSize = 10.sp, color = Color(0xFFFF5252))
+                    }
+                }
             }
 
+            // Opacity / Visibility percentage slider when image is present
             if (backgroundConfig.customImageUri != null) {
-                TextButton(
-                    onClick = { onUpdateBackground(backgroundConfig.copy(customImageUri = null)) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Supprimer l'image", fontSize = 10.sp, color = Color(0xFFFF5252))
+                    Text(
+                        text = "Visibilité fond : ${(backgroundConfig.opacity * 100).toInt()}%",
+                        fontSize = 10.sp,
+                        color = Color(0xEEFFFFFF),
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Slider(
+                        value = backgroundConfig.opacity,
+                        onValueChange = { onUpdateBackground(backgroundConfig.copy(opacity = it)) },
+                        valueRange = 0.05f..1.0f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color(0xFFFF9E40),
+                            activeTrackColor = Color(0xFFFF9E40),
+                            inactiveTrackColor = Color(0x33FFFFFF)
+                        ),
+                        modifier = Modifier.weight(1f).height(24.dp)
+                    )
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.graphics.Typeface
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.*
@@ -9,22 +10,45 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.BuiltInFont
 import com.example.model.LrcLine
 import com.example.model.LyricAnimationType
 import com.example.model.LyricStyle
+import java.io.File
+
+@Composable
+fun rememberLyricFontFamily(style: LyricStyle): FontFamily {
+    return remember(style.fontChoice, style.customFontPath) {
+        if (style.fontChoice == BuiltInFont.CUSTOM && !style.customFontPath.isNullOrBlank()) {
+            val file = File(style.customFontPath)
+            if (file.exists()) {
+                try {
+                    val tf = Typeface.createFromFile(file)
+                    if (tf != null) FontFamily(tf) else style.fontChoice.fontFamily
+                } catch (e: Exception) {
+                    style.fontChoice.fontFamily
+                }
+            } else {
+                style.fontChoice.fontFamily
+            }
+        } else {
+            style.fontChoice.fontFamily
+        }
+    }
+}
 
 @Composable
 fun LyricDisplayView(
@@ -40,11 +64,13 @@ fun LyricDisplayView(
     val elapsed = (currentPositionMs - line.startMs).coerceIn(0L, lineDuration)
     val progress = (elapsed.toFloat() / lineDuration.toFloat()).coerceIn(0f, 1f)
 
-    // Pulse animation for glow/bass modes
+    val activeFontFamily = rememberLyricFontFamily(style)
+
+    // Pulse animation for glow/pulse modes
     val infiniteTransition = rememberInfiniteTransition(label = "lyric_pulse")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1.0f,
-        targetValue = if (isPlaying && style.animationType == LyricAnimationType.GLOW_PULSE) 1.05f else 1.0f,
+        targetValue = if (isPlaying && style.animationType == LyricAnimationType.GLOW_PULSE) 1.06f else 1.0f,
         animationSpec = infiniteRepeatable(
             animation = tween(450, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
@@ -70,7 +96,7 @@ fun LyricDisplayView(
                 text = timeTag,
                 color = Color(0x99FFFFFF),
                 fontSize = 11.sp,
-                fontFamily = style.fontChoice.fontFamily,
+                fontFamily = activeFontFamily,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 1.sp,
                 modifier = Modifier.padding(bottom = 4.dp)
@@ -83,7 +109,7 @@ fun LyricDisplayView(
             transitionSpec = {
                 when (style.animationType) {
                     LyricAnimationType.BOUNCE -> {
-                        (fadeIn(animationSpec = tween(220)) + scaleIn(initialScale = 0.85f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)))
+                        (fadeIn(animationSpec = tween(220)) + scaleIn(initialScale = 0.82f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)))
                             .togetherWith(fadeOut(animationSpec = tween(150)) + scaleOut(targetScale = 1.1f))
                     }
                     LyricAnimationType.SMOOTH_FADE -> {
@@ -109,21 +135,24 @@ fun LyricDisplayView(
                         KaraokeAnimatedText(
                             line = targetLine,
                             progress = progress,
-                            style = style
+                            style = style,
+                            fontFamily = activeFontFamily
                         )
                     }
                     LyricAnimationType.TYPEWRITER -> {
                         TypewriterAnimatedText(
                             text = targetLine.text,
                             progress = progress,
-                            style = style
+                            style = style,
+                            fontFamily = activeFontFamily
                         )
                     }
                     else -> {
                         StandardAnimatedText(
                             line = targetLine,
                             progress = progress,
-                            style = style
+                            style = style,
+                            fontFamily = activeFontFamily
                         )
                     }
                 }
@@ -137,11 +166,11 @@ fun LyricDisplayView(
                 text = nextLine.text,
                 color = style.secondaryTextColor,
                 fontSize = (style.fontSizeSp * 0.65f).sp,
-                fontFamily = style.fontChoice.fontFamily,
+                fontFamily = activeFontFamily,
                 fontStyle = FontStyle.Italic,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                modifier = Modifier.alpha(0.6f)
+                modifier = Modifier.alpha(0.65f)
             )
         }
     }
@@ -151,7 +180,8 @@ fun LyricDisplayView(
 private fun KaraokeAnimatedText(
     line: LrcLine,
     progress: Float,
-    style: LyricStyle
+    style: LyricStyle,
+    fontFamily: FontFamily
 ) {
     val words = line.words
     val annotatedString = buildAnnotatedString {
@@ -177,14 +207,36 @@ private fun KaraokeAnimatedText(
                 }
             }
         } else {
-            append(line.text)
+            // Character based progressive fill if no word timestamps
+            val totalChars = line.text.length
+            val activeChars = (progress * totalChars).toInt().coerceIn(0, totalChars)
+            val highlightedPart = line.text.take(activeChars)
+            val remainingPart = line.text.drop(activeChars)
+
+            withStyle(
+                style = SpanStyle(
+                    color = style.highlightColor,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontStyle = if (style.italicAccent) FontStyle.Italic else FontStyle.Normal
+                )
+            ) {
+                append(highlightedPart)
+            }
+            withStyle(
+                style = SpanStyle(
+                    color = style.primaryTextColor.copy(alpha = 0.65f),
+                    fontWeight = FontWeight.Normal
+                )
+            ) {
+                append(remainingPart)
+            }
         }
     }
 
     Text(
         text = annotatedString,
         fontSize = style.fontSizeSp.sp,
-        fontFamily = style.fontChoice.fontFamily,
+        fontFamily = fontFamily,
         fontStyle = style.fontChoice.fontStyle,
         textAlign = TextAlign.Center,
         style = TextStyle(
@@ -201,7 +253,8 @@ private fun KaraokeAnimatedText(
 private fun TypewriterAnimatedText(
     text: String,
     progress: Float,
-    style: LyricStyle
+    style: LyricStyle,
+    fontFamily: FontFamily
 ) {
     val charCount = (progress * text.length).toInt().coerceIn(0, text.length)
     val visibleText = text.take(charCount)
@@ -211,7 +264,8 @@ private fun TypewriterAnimatedText(
         withStyle(
             style = SpanStyle(
                 color = style.highlightColor,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                fontStyle = if (style.italicAccent) FontStyle.Italic else FontStyle.Normal
             )
         ) {
             append(visibleText)
@@ -228,7 +282,7 @@ private fun TypewriterAnimatedText(
     Text(
         text = annotatedString,
         fontSize = style.fontSizeSp.sp,
-        fontFamily = style.fontChoice.fontFamily,
+        fontFamily = fontFamily,
         textAlign = TextAlign.Center,
         style = TextStyle(
             shadow = Shadow(
@@ -244,9 +298,9 @@ private fun TypewriterAnimatedText(
 private fun StandardAnimatedText(
     line: LrcLine,
     progress: Float,
-    style: LyricStyle
+    style: LyricStyle,
+    fontFamily: FontFamily
 ) {
-    // Elegant accent on last word or emphasis
     val words = line.text.split(" ")
     val annotatedString = buildAnnotatedString {
         if (words.size > 1) {
@@ -275,7 +329,8 @@ private fun StandardAnimatedText(
             withStyle(
                 style = SpanStyle(
                     color = style.highlightColor,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    fontStyle = if (style.italicAccent) FontStyle.Italic else FontStyle.Normal
                 )
             ) {
                 append(line.text)
@@ -286,7 +341,7 @@ private fun StandardAnimatedText(
     Text(
         text = annotatedString,
         fontSize = style.fontSizeSp.sp,
-        fontFamily = style.fontChoice.fontFamily,
+        fontFamily = fontFamily,
         textAlign = TextAlign.Center,
         style = TextStyle(
             shadow = Shadow(

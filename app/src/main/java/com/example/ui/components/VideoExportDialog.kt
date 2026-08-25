@@ -31,6 +31,7 @@ fun VideoExportDialog(
     lyricLines: List<LrcLine>,
     lyricStyle: LyricStyle,
     cassetteTheme: CassetteTheme,
+    backgroundConfig: BackgroundConfig? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -204,6 +205,7 @@ fun VideoExportDialog(
                                     lyricLines = lyricLines,
                                     lyricStyle = lyricStyle,
                                     cassetteTheme = cassetteTheme,
+                                    backgroundConfig = backgroundConfig,
                                     durationSeconds = selectedDuration,
                                     onProgress = { exportProgress = it }
                                 )
