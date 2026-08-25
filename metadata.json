@@ -1,0 +1,7 @@
+{
+  "name": "Cassette Lyrics",
+  "description": "Créateur de vidéos musicales 9:16 avec cassette audio rétro animée, synchronisation des paroles LRC, importation MP3/polices et export vidéo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
